@@ -6,6 +6,7 @@ import (
 	io2 "github.com/mzz2017/softwind/pkg/zeroalloc/io"
 	"net"
 	"net/netip"
+	"syscall"
 	"time"
 )
 
@@ -30,11 +31,18 @@ func (p *Proxy) handleTCP(conn net.Conn) error {
 		if errors.As(err, &netErr) && netErr.Timeout() {
 			return nil // ignore i/o timeout
 		}
+		// A peer closing the connection while the opposite direction is
+		// still being relayed is a normal end of a TCP session. The splice
+		// implementation reports that close as EPIPE or ECONNRESET.
+		if errors.Is(err, syscall.EPIPE) ||
+			errors.Is(err, syscall.ECONNRESET) ||
+			errors.Is(err, syscall.ECONNABORTED) {
+			return nil
+		}
 		return fmt.Errorf("handleTCP relay error: %w", err)
 	}
 	return nil
 }
-
 
 type WriteCloser interface {
 	CloseWrite() error
