@@ -324,7 +324,7 @@ func (t *Tracer) handleINet4(socketInfo *SocketMetadata, bSockAddr []byte) (sock
 		t.log.Tracef("handleINet4 (%v): skip UDP", network)
 		return nil, nil
 	}
-	isDNS := network == "udp" && targetPort == 53
+	isDNS := targetPort == 53 && (network == "udp" || (network == "tcp" && t.proxy.RemoteDNS()))
 	if ip := netip.AddrFrom4(addr.Addr); (network == "tcp" || network == "udp") && (ip.IsLoopback() || (t.ignorePrivateAddr && ip.IsPrivate())) && !isDNS {
 		// skip loopback/private
 		// but only keep DNS packets sent to the port 53
@@ -386,7 +386,8 @@ func (t *Tracer) handleINet6(socketInfo *SocketMetadata, bSockAddr []byte) (sock
 	if ip.Is4In6() {
 		ip = netip.AddrFrom4(ip.As4())
 	}
-	if ip.IsLoopback() && !(network == "udp" && targetPort == 53) {
+	isDNS := targetPort == 53 && (network == "udp" || (network == "tcp" && t.proxy.RemoteDNS()))
+	if ip.IsLoopback() && !isDNS {
 		// skip loopback
 		// but only keep DNS packets sent to the port 53
 		t.log.Tracef("skip loopback: %v", netip.AddrPortFrom(ip, binary.BigEndian.Uint16(addr.Port[:])).String())

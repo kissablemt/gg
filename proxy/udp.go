@@ -33,6 +33,18 @@ func (p *Proxy) handleUDP(lAddr net.Addr, data []byte) (err error) {
 	}
 	p.log.Tracef("received udp: %v, tgt: %v", lAddr.String(), tgt)
 	if hijackResp, isDNSQuery := p.hijackDNS(data); isDNSQuery {
+		if p.RemoteDNS() {
+			if hijackResp != nil {
+				_, err = p.udpConn.WriteTo(hijackResp.Resp, lAddr)
+				return err
+			}
+			resp, err := p.exchangeDNS(tgt, data)
+			if err != nil {
+				return fmt.Errorf("DNS over SOCKS: %w", err)
+			}
+			_, err = p.udpConn.WriteTo(resp, lAddr)
+			return err
+		}
 		if hijackResp != nil {
 			switch hijackResp.Type {
 			case dnsmessage.TypeAAAA:
@@ -105,6 +117,12 @@ func (p *Proxy) handleUDP(lAddr net.Addr, data []byte) (err error) {
 		return fmt.Errorf("write error: %w", err)
 	}
 	return nil
+}
+
+// RemoteDNS reports whether the node resolves target hostnames itself.
+func (p *Proxy) RemoteDNS() bool {
+	d, ok := p.dialer.(*dialer.Dialer)
+	return ok && d.Protocol() == "socks5h"
 }
 
 func (p *Proxy) hijackDNS(data []byte) (resp *HijackResp, isDNSQuery bool) {
@@ -278,5 +296,4 @@ func forwardDNSMessage(tgt string, msg []byte) ([]byte, *dnsmessage.Message, err
 		return nil, nil, err
 	}
 	return buf, &resp, nil
-
 }

@@ -17,6 +17,7 @@ func init() {
 	dialer.FromLinkRegister("socks4", NewSocks)
 	dialer.FromLinkRegister("socks4a", NewSocks)
 	dialer.FromLinkRegister("socks5", NewSocks)
+	dialer.FromLinkRegister("socks5h", NewSocks)
 	dialer.FromClashRegister("socks5", NewSocks5FromClashObj)
 }
 
@@ -49,7 +50,7 @@ func NewSocks5FromClashObj(o *yaml.Node, opt *dialer.GlobalOption) (*dialer.Dial
 func (s *Socks) Dialer() (*dialer.Dialer, error) {
 	link := s.ExportToURL()
 	switch s.Protocol {
-	case "", "socks", "socks5":
+	case "", "socks", "socks5", "socks5h":
 		d, err := socks5.NewSocks5Dialer(link, &proxy.Direct{})
 		if err != nil {
 			return nil, err
@@ -113,7 +114,7 @@ func ParseSocksURL(link string) (data *Socks, err error) {
 	if u.Scheme == "socks" {
 		u.Scheme = "socks5"
 	}
-	udp := u.Scheme == "socks5"
+	udp := u.Scheme == "socks5" || u.Scheme == "socks5h"
 	if udp && u.Query().Get("udp") == "false" {
 		udp = false
 	}
@@ -132,7 +133,7 @@ func (s *Socks) ExportToURL() string {
 	var user *url.Userinfo
 	if s.Password != "" {
 		user = url.UserPassword(s.Username, s.Password)
-	} else {
+	} else if s.Username != "" {
 		user = url.User(s.Username)
 	}
 	u := url.URL{
@@ -140,6 +141,9 @@ func (s *Socks) ExportToURL() string {
 		User:     user,
 		Host:     net.JoinHostPort(s.Server, strconv.Itoa(s.Port)),
 		Fragment: s.Name,
+	}
+	if s.Protocol == "socks5h" && !s.UDP {
+		u.RawQuery = "udp=false"
 	}
 	return u.String()
 }

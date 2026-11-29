@@ -7,6 +7,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"golang.org/x/net/proxy"
 	"net"
+	"net/http"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ type Proxy struct {
 	listener    net.Listener
 	udpConn     *net.UDPConn
 	dialer      proxy.Dialer
+	dohClient   *http.Client
 	closed      chan struct{}
 	tcpListened chan struct{}
 
@@ -30,7 +32,7 @@ type Proxy struct {
 }
 
 func New(logger *logrus.Logger, dialer proxy.Dialer) *Proxy {
-	return &Proxy{
+	p := &Proxy{
 		addrMapper:   NewLoopbackMapper(),
 		domainMapper: NewReservedMapper(),
 		realIPMapper: NewRealIPMapper(),
@@ -40,6 +42,10 @@ func New(logger *logrus.Logger, dialer proxy.Dialer) *Proxy {
 		tcpListened:  make(chan struct{}),
 		nm:           NewUDPConnMapping(),
 	}
+	if p.RemoteDNS() {
+		p.dohClient = newDoHClient(dialer)
+	}
+	return p
 }
 
 func (p *Proxy) AllocProjection(target string) (loopback netip.Addr) {
@@ -163,6 +169,9 @@ func (p *Proxy) UDPPort() int {
 
 func (p *Proxy) Close() error {
 	close(p.closed)
+	if p.dohClient != nil {
+		p.dohClient.CloseIdleConnections()
+	}
 	var err error
 	if p.listener != nil {
 		err = p.listener.Close()

@@ -16,6 +16,9 @@ func (p *Proxy) handleTCP(conn net.Conn) error {
 	if tgt == "" {
 		return fmt.Errorf("mapped target address not found: %v", loopback)
 	}
+	if p.RemoteDNS() && isLoopbackDNS(tgt) {
+		return p.relayTCPDNS(conn)
+	}
 	p.log.Tracef("received tcp: %v, tgt: %v", conn.RemoteAddr().String(), tgt)
 	c, err := p.dialer.Dial("tcp", tgt)
 	if err != nil {
